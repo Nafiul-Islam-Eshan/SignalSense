@@ -38,17 +38,21 @@ export async function POST(request: NextRequest) {
     const input = { ...parsed.data };
 
     // Enrich from stored measurement/report if IDs are referenced
-    if (input.measurementId && !input.measurements) {
+    if (input.measurementId) {
       const m = await getMeasurementById(input.measurementId);
-      if (m) {
-        input.measurements = {
-          downloadMbps: m.downloadMbps,
-          uploadMbps: m.uploadMbps,
-          latencyMs: m.latencyMs,
-          jitterMs: m.jitterMs ?? null,
-          connectionType: m.connectionType ?? m.effectiveType ?? null,
-        };
+      if (!m) {
+        return NextResponse.json(
+          { error: "The selected measurement could not be found. Refresh and select it again." },
+          { status: 400 }
+        );
       }
+      input.measurements = {
+        downloadMbps: m.downloadMbps,
+        uploadMbps: m.uploadMbps,
+        latencyMs: m.latencyMs,
+        jitterMs: m.jitterMs ?? null,
+        connectionType: m.connectionType ?? m.effectiveType ?? null,
+      };
     }
 
     if (input.reportId) {

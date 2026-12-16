@@ -116,14 +116,26 @@ async function getMongoDb(): Promise<Db> {
 async function readLocalStore(): Promise<LocalStoreData> {
   try {
     const raw = await fs.readFile(getDataFile(), "utf-8");
-    const parsed = JSON.parse(raw) as Partial<LocalStoreData>;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("Local data store must contain a JSON object.");
+    }
+    const data = parsed as Partial<LocalStoreData>;
+    for (const key of ["reports", "measurements", "analyses"] as const) {
+      if (data[key] !== undefined && !Array.isArray(data[key])) {
+        throw new Error(`Local data store field "${key}" must be an array.`);
+      }
+    }
     return {
-      reports: Array.isArray(parsed.reports) ? parsed.reports : [],
-      measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
-      analyses: Array.isArray(parsed.analyses) ? parsed.analyses : [],
+      reports: data.reports ?? [],
+      measurements: data.measurements ?? [],
+      analyses: data.analyses ?? [],
     };
-  } catch {
-    return { reports: [], measurements: [], analyses: [] };
+  } catch (err) {
+    if (err && typeof err === "object" && "code" in err && err.code === "ENOENT") {
+      return { reports: [], measurements: [], analyses: [] };
+    }
+    throw new Error("Unable to read the local data store.", { cause: err });
   }
 }
 

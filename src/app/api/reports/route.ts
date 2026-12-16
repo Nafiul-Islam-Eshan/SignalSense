@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getReportById, listReports, saveReport } from "@/lib/db";
+import { getMeasurementById, getReportById, listReports, saveReport } from "@/lib/db";
 import { checkRateLimit, getClientKey } from "@/lib/rate-limit";
 import { reportSubmissionSchema } from "@/lib/schemas";
 
@@ -65,7 +65,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await saveReport(parsed.data);
+    const submission = { ...parsed.data };
+    if (submission.measurementId) {
+      const measurement = await getMeasurementById(submission.measurementId);
+      if (!measurement) {
+        return NextResponse.json(
+          { error: "The selected measurement is no longer available. Refresh and select it again." },
+          { status: 400 }
+        );
+      }
+      submission.measurementSnapshot = {
+        downloadMbps: measurement.downloadMbps,
+        uploadMbps: measurement.uploadMbps,
+        latencyMs: measurement.latencyMs,
+        connectionType: measurement.connectionType ?? null,
+      };
+    } else {
+      submission.measurementSnapshot = null;
+    }
+
+    const result = await saveReport(submission);
     if (result.duplicate) {
       return NextResponse.json(
         {

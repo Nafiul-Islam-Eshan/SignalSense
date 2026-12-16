@@ -93,7 +93,7 @@ export default function HomePage() {
             <Badge variant={summary.geminiConfigured ? "success" : "warning"}>
               <Sparkles className="h-3 w-3" />
               {summary.geminiConfigured
-                ? "Gemini AI Ready"
+                ? "Gemini API Key Configured"
                 : "Rule-Based Engine Active (Gemini Key Unset)"}
             </Badge>
           )}

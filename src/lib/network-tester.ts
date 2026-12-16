@@ -77,12 +77,13 @@ export function getBrowserConnectionInfo(): BrowserConnectionSnapshot {
   };
 }
 
-async function fetchWithTimeout(
+async function fetchWithTimeout<T>(
   url: string,
   options: RequestInit,
   timeoutMs: number,
+  consumeResponse: (response: Response) => Promise<T>,
   externalSignal?: AbortSignal
-): Promise<Response> {
+): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error("Request timed out")), timeoutMs);
 
@@ -96,11 +97,17 @@ async function fetchWithTimeout(
   }
 
   try {
-    return await fetch(url, {
+    const response = await fetch(url, {
       ...options,
       signal: controller.signal,
       cache: "no-store",
     });
+    return await consumeResponse(response);
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(externalSignal?.aborted ? "Test cancelled" : "Request timed out");
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener("abort", onExternalAbort);
@@ -123,17 +130,19 @@ export async function runSmartNetworkTest(
   const pingSamples: number[] = [];
   for (let i = 0; i < 5; i++) {
     const start = performance.now();
-    const res = await fetchWithTimeout(
+    const rtt = await fetchWithTimeout(
       `/api/network/test?mode=ping&n=${i}&t=${Date.now()}`,
       { method: "GET" },
       8000,
+      async (res) => {
+        if (!res.ok) {
+          throw new Error(`Latency probe failed with HTTP ${res.status}`);
+        }
+        await res.text();
+        return performance.now() - start;
+      },
       signal
     );
-    if (!res.ok) {
-      throw new Error(`Latency probe failed with HTTP ${res.status}`);
-    }
-    await res.text();
-    const rtt = performance.now() - start;
     // Skip probe 0 if multiple succeed, to reduce first-connection TCP/TLS cold-start skew
     if (i > 0 || pingSamples.length === 0) {
       pingSamples.push(rtt);
@@ -177,18 +186,26 @@ export async function runSmartNetworkTest(
   for (let i = 0; i < downloadSizesKb.length; i++) {
     const sizeKb = downloadSizesKb[i];
     const start = performance.now();
-    const res = await fetchWithTimeout(
+    const { byteLength, elapsedSec } = await fetchWithTimeout(
       `/api/network/test?mode=download&sizeKb=${sizeKb}&t=${Date.now()}`,
       { method: "GET" },
       15000,
+      async (res) => {
+        if (!res.ok) {
+          throw new Error(`Download probe failed with HTTP ${res.status}`);
+        }
+        const buffer = await res.arrayBuffer();
+        if (buffer.byteLength !== sizeKb * 1024) {
+          throw new Error("Download probe returned an incomplete payload.");
+        }
+        return {
+          byteLength: buffer.byteLength,
+          elapsedSec: Math.max((performance.now() - start) / 1000, 0.005),
+        };
+      },
       signal
     );
-    if (!res.ok) {
-      throw new Error(`Download probe failed with HTTP ${res.status}`);
-    }
-    const buffer = await res.arrayBuffer();
-    const elapsedSec = Math.max((performance.now() - start) / 1000, 0.005);
-    const mbps = (buffer.byteLength * 8) / elapsedSec / 1_000_000;
+    const mbps = (byteLength * 8) / elapsedSec / 1_000_000;
     dlRatesMbps.push(mbps);
 
     const runningAvg = dlRatesMbps.reduce((a, b) => a + b, 0) / dlRatesMbps.length;
@@ -231,7 +248,7 @@ export async function runSmartNetworkTest(
     }
 
     const start = performance.now();
-    const res = await fetchWithTimeout(
+    const { elapsedSec } = await fetchWithTimeout(
       `/api/network/test?mode=upload&t=${Date.now()}`,
       {
         method: "POST",
@@ -239,13 +256,20 @@ export async function runSmartNetworkTest(
         body: payload,
       },
       15000,
+      async (res) => {
+        if (!res.ok) {
+          throw new Error(`Upload probe failed with HTTP ${res.status}`);
+        }
+        const result = (await res.json()) as { receivedBytes?: unknown };
+        if (result.receivedBytes !== sizeBytes) {
+          throw new Error("Upload probe did not receive the complete payload.");
+        }
+        return {
+          elapsedSec: Math.max((performance.now() - start) / 1000, 0.005),
+        };
+      },
       signal
     );
-    if (!res.ok) {
-      throw new Error(`Upload probe failed with HTTP ${res.status}`);
-    }
-    await res.json();
-    const elapsedSec = Math.max((performance.now() - start) / 1000, 0.005);
     const mbps = (sizeBytes * 8) / elapsedSec / 1_000_000;
     ulRatesMbps.push(mbps);
 

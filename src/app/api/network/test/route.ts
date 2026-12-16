@@ -27,6 +27,17 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const mode = searchParams.get("mode") ?? "ping";
 
+  const rl = checkRateLimit(getClientKey(request.headers, "network-probe"), 30, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many network probes. Please wait a moment and try again." },
+      {
+        status: 429,
+        headers: { ...NO_STORE_HEADERS, "Retry-After": String(rl.retryAfterSeconds) },
+      }
+    );
+  }
+
   if (mode === "ping") {
     return NextResponse.json(
       { ok: true, serverTimestamp: Date.now() },
@@ -65,6 +76,17 @@ export async function POST(request: NextRequest) {
 
   // Upload throughput probe
   if (mode === "upload") {
+    const rl = checkRateLimit(getClientKey(request.headers, "network-probe"), 30, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many network probes. Please wait a moment and try again." },
+        {
+          status: 429,
+          headers: { ...NO_STORE_HEADERS, "Retry-After": String(rl.retryAfterSeconds) },
+        }
+      );
+    }
+
     const started = performance.now();
     try {
       const buf = await request.arrayBuffer();
