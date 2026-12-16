@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SignalSense AI
 
-## Getting Started
+**Tagline:** Understand Your Network. Diagnose the Problem. Get Smarter Solutions.
 
-First, run the development server:
+SignalSense AI is an AI-powered mobile network troubleshooting platform built with Next.js (App Router, TypeScript), Tailwind CSS, MongoDB, and the Google Gemini API (`@google/genai`).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Features Implemented
+
+1. **Smart Network Test (`/test` & `GET/POST /api/network/test`)**
+   - Real application-level HTTP round-trip latency, timing jitter, download throughput, and upload throughput probes.
+   - Live progress bar, cancel/retest controls, error/timeout handling, and graceful `navigator.connection` Network Information API detection.
+   - Persists measurement records and lets users pass results directly into the AI Troubleshooter or Problem Reporter.
+2. **Network Problem Reporter (`/report` & `GET/POST /api/reports`)**
+   - Captures operator, district, approximate area, network generation (`2G`/`3G`/`4G`/`5G`/`Unknown`), problem category, environment (`Indoor`/`Outdoor`/`Both / Moving`), description, and optional attached measurement.
+   - Server-side Zod validation, rate limiting, and SHA-256 fingerprint deduplication (10-minute window).
+   - Privacy-preserving by design: no GPS coordinates or personal identifiers are collected.
+3. **AI Network Troubleshooter (`/diagnosis` & `POST /api/diagnosis`)**
+   - Two-layer architecture:
+     1. **Deterministic Rule Engine (`src/lib/rule-engine.ts`)**: evaluates measured speeds/latency/jitter, indoor attenuation risks, legacy radio fallback, handover instability, and matching community reports.
+     2. **Gemini AI (`src/lib/gemini.ts`)**: calls `@google/genai` (`gemini-4-hydrogen`) with strict structured JSON output validated by Zod (`geminiStructuredDiagnosisSchema`), 15s timeout, and automatic deterministic fallback if `GEMINI_API_KEY` is unset, rate-limited, or unavailable.
+   - Strictly separates observed facts from hypotheses and always surfaces limitations and uncertainty.
+4. **Community Network Insights (`/insights` & `GET /api/insights`)**
+   - Displays total community reports, most reported problems, operator distribution, approximate area cluster table, daily report trend, and recent reports—kept strictly separate from average measured throughput/latency.
+   - Interactive filters by operator, network generation, and issue category.
+   - Honest empty states and small-sample disclaimers.
+5. **Measurement & Diagnosis History (`/history` & `GET /api/history`)**
+   - Tabbed review of stored speed tests, community reports, and AI troubleshooting analyses.
+
+## Environment Variables
+
+Copy `.env.example` to `.env.local` and configure:
+
+```env
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority
+MONGODB_DB_NAME=signalsense
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-4-hydrogen
+ALLOW_LOCAL_STORAGE_FALLBACK=true
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- `GEMINI_API_KEY` is used strictly on the server inside `src/lib/gemini.ts`.
+- If `MONGODB_URI` is not set and `ALLOW_LOCAL_STORAGE_FALLBACK=true` (local dev/demo mode), records are persisted locally in `.data/signalsense-store.json` (starting empty with zero fake seed data). In production, configure `MONGODB_URI` and set `ALLOW_LOCAL_STORAGE_FALLBACK=false`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Running Locally
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev
+```
 
-## Learn More
+Verify type-checking, linting, unit tests, and production build:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npx tsc --noEmit
+npm run lint
+npm test
+npm run build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Known Limitations
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Application-level measurements only:** Browser HTTP probes measure throughput and latency between the user's device and the application server; they cannot read cellular RF KPIs (RSRP, RSRQ, SINR) or carrier tower telemetry.
+- **Browser API support:** `navigator.connection` is unsupported in several browsers (e.g., Safari, Firefox); SignalSense AI handles this gracefully and labels hints as browser estimates.
+- **Community reports:** Small numbers of user reports in an area are informational only and do not establish an official carrier outage.
