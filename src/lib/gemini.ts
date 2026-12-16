@@ -29,14 +29,22 @@ Strict Grounding & Honesty Rules:
 6. Small numbers of community reports do NOT prove a regional carrier outage.
 7. Provide practical, prioritized, safe troubleshooting steps a mobile user can actually perform.`;
 
+export interface GeminiInteractionsClient {
+  interactions: {
+    create: (params: Record<string, unknown>) => Promise<{ output_text?: string | null }>;
+  };
+}
+
 export async function generateTroubleshootDiagnosis(params: {
   request: DiagnosisRequest;
   findings: RuleEngineFindings;
   fallbackDiagnosis: GeminiStructuredDiagnosis;
   nearbyReports: NetworkReportRecord[];
+  clientOverride?: GeminiInteractionsClient;
+  timeoutMs?: number;
 }): Promise<GeminiTroubleshootResult> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
+  if (!apiKey && !params.clientOverride) {
     return {
       diagnosis: params.fallbackDiagnosis,
       engine: "deterministic-fallback",
@@ -46,6 +54,7 @@ export async function generateTroubleshootDiagnosis(params: {
   }
 
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const effectiveTimeoutMs = params.timeoutMs ?? GEMINI_TIMEOUT_MS;
 
   const promptPayload = {
     userContext: {
@@ -78,12 +87,14 @@ export async function generateTroubleshootDiagnosis(params: {
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    const ai: GeminiInteractionsClient =
+      params.clientOverride ??
+      (new GoogleGenAI({ apiKey }) as unknown as GeminiInteractionsClient);
 
     const timeoutPromise = new Promise<never>((_, reject) => {
       timeoutId = setTimeout(
         () => reject(new Error("Gemini API request timed out")),
-        GEMINI_TIMEOUT_MS
+        effectiveTimeoutMs
       );
     });
 

@@ -389,7 +389,7 @@ function ReportFormContent() {
             </div>
 
             {/* Optional Measurement Attachment */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Activity className="h-4 w-4 text-sky-600" />
@@ -408,17 +408,17 @@ function ReportFormContent() {
               </div>
 
               {measurements.length > 0 ? (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
                   <Select
                     aria-label="Select measurement to attach"
                     value={selectedMeasurementId}
                     onChange={(e) => setSelectedMeasurementId(e.target.value)}
                   >
-                    <option value="">None (submit without measurement)</option>
+                    <option value="">None (no measurement)</option>
                     {measurements.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {formatRelativeTime(m.createdAt)} — {formatMbps(m.downloadMbps)} down /{" "}
-                        {formatMbps(m.uploadMbps)} up / {formatMs(m.latencyMs)}
+                        {formatRelativeTime(m.createdAt)} · {formatMbps(m.downloadMbps)} ↓ /{" "}
+                        {formatMbps(m.uploadMbps)} ↑ · {formatMs(m.latencyMs)}
                       </option>
                     ))}
                   </Select>

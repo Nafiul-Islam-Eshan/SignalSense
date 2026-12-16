@@ -23,8 +23,14 @@ declare global {
   var _mongoIndexesReady: boolean | undefined;
 }
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "signalsense-store.json");
+function getDataDir(): string {
+  const custom = process.env.SIGNALSENSE_DATA_DIR?.trim();
+  return custom ? path.resolve(custom) : path.join(process.cwd(), ".data");
+}
+
+function getDataFile(): string {
+  return path.join(getDataDir(), "signalsense-store.json");
+}
 
 function isMongoConfigured(): boolean {
   return Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim().length > 0);
@@ -109,7 +115,7 @@ async function getMongoDb(): Promise<Db> {
 
 async function readLocalStore(): Promise<LocalStoreData> {
   try {
-    const raw = await fs.readFile(DATA_FILE, "utf-8");
+    const raw = await fs.readFile(getDataFile(), "utf-8");
     const parsed = JSON.parse(raw) as Partial<LocalStoreData>;
     return {
       reports: Array.isArray(parsed.reports) ? parsed.reports : [],
@@ -122,8 +128,8 @@ async function readLocalStore(): Promise<LocalStoreData> {
 }
 
 async function writeLocalStore(data: LocalStoreData): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(data, null, 2), "utf-8");
+  await fs.mkdir(getDataDir(), { recursive: true });
+  await fs.writeFile(getDataFile(), JSON.stringify(data, null, 2), "utf-8");
 }
 
 export function buildReportFingerprint(report: ReportSubmission): string {
