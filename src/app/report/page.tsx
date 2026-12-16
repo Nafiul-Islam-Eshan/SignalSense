@@ -7,7 +7,9 @@ import {
   Activity,
   BrainCircuit,
   CheckCircle2,
+  Crosshair,
   FileWarning,
+  MapPin,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -27,6 +29,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { LATEST_MEASUREMENT_STORAGE_KEY } from "@/lib/network-tester";
+import { roundApproximateCoordinate } from "@/lib/map/map-utils";
 import {
   ENVIRONMENTS,
   ISSUE_CATEGORIES,
@@ -55,6 +58,11 @@ function ReportFormContent() {
 
   const [measurements, setMeasurements] = useState<NetworkMeasurementRecord[]>([]);
   const [selectedMeasurementId, setSelectedMeasurementId] = useState<string>("");
+  const [approxCoords, setApproxCoords] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submittedReport, setSubmittedReport] = useState<{
     report: NetworkReportRecord;
@@ -106,6 +114,44 @@ function ReportFormContent() {
   const resolvedOperator =
     operatorSelect === "Other" ? customOperator.trim() : operatorSelect;
 
+  const handleAttachLocation = () => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      toast({
+        title: "Geolocation unavailable",
+        description: "Your browser does not support approximate location capture.",
+        variant: "info",
+      });
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const latitude = roundApproximateCoordinate(pos.coords.latitude);
+        const longitude = roundApproximateCoordinate(pos.coords.longitude);
+        setApproxCoords({ latitude, longitude });
+        setLocating(false);
+        toast({
+          title: "Approximate coordinates attached",
+          description: `Rounded to neighborhood grid (~1.1 km): ${latitude.toFixed(2)}, ${longitude.toFixed(2)}`,
+          variant: "success",
+        });
+      },
+      (err) => {
+        setLocating(false);
+        toast({
+          title: "Location not attached",
+          description:
+            err.code === err.PERMISSION_DENIED
+              ? "Permission denied—your report will still work without map coordinates."
+              : "Could not read device location.",
+          variant: "info",
+        });
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 }
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -145,6 +191,8 @@ function ReportFormContent() {
                 connectionType: selectedMeasurement.connectionType ?? null,
               }
             : null,
+          latitude: approxCoords?.latitude ?? null,
+          longitude: approxCoords?.longitude ?? null,
         }),
       });
 
@@ -453,6 +501,51 @@ function ReportFormContent() {
                     RTT: {formatMs(selectedMeasurement.latencyMs)}
                   </Badge>
                 </div>
+              )}
+            </div>
+
+            {/* Optional Approximate Map Coordinates (Opt-in only) */}
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <MapPin className="h-4 w-4 text-sky-600" />
+                  <span className="text-sm font-medium text-slate-900">
+                    Attach Approximate Map Pin (Optional)
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    loading={locating}
+                    onClick={handleAttachLocation}
+                  >
+                    <Crosshair className="h-3.5 w-3.5" />
+                    {approxCoords ? "Update Pin" : "Use My Approximate Area"}
+                  </Button>
+                  {approxCoords && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setApproxCoords(null)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Clear
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <p className="text-xs text-slate-500">
+                Only requested when you click the button. Coordinates are rounded to ~1.1 km
+                precision before submission so your exact location is never stored.
+              </p>
+              {approxCoords && (
+                <Badge variant="info" className="font-mono">
+                  Approx grid: {approxCoords.latitude.toFixed(2)},{" "}
+                  {approxCoords.longitude.toFixed(2)}
+                </Badge>
               )}
             </div>
 

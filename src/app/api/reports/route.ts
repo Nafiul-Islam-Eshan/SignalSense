@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMeasurementById, getReportById, listReports, saveReport } from "@/lib/db";
+import { isValidCoordinatePair, roundApproximateCoordinate } from "@/lib/map/map-utils";
 import { checkRateLimit, getClientKey } from "@/lib/rate-limit";
 import { reportSubmissionSchema } from "@/lib/schemas";
 
@@ -82,6 +83,14 @@ export async function POST(request: NextRequest) {
       };
     } else {
       submission.measurementSnapshot = null;
+    }
+
+    if (isValidCoordinatePair(submission.latitude, submission.longitude)) {
+      submission.latitude = roundApproximateCoordinate(submission.latitude);
+      submission.longitude = roundApproximateCoordinate(submission.longitude as number);
+    } else {
+      submission.latitude = null;
+      submission.longitude = null;
     }
 
     const result = await saveReport(submission);

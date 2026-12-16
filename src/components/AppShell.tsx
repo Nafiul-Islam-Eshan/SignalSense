@@ -10,6 +10,7 @@ import {
   FileWarning,
   History,
   Home,
+  MapPin,
   Menu,
   Radio,
   ShieldCheck,
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { href: "/report", label: "Report Problem", icon: FileWarning, description: "Log area issue" },
   { href: "/diagnosis", label: "AI Troubleshooter", icon: BrainCircuit, description: "Rules + Gemini" },
   { href: "/insights", label: "Community Insights", icon: BarChart3, description: "Live analytics" },
+  { href: "/map", label: "Network Map", icon: MapPin, description: "Area issue map" },
   { href: "/history", label: "History", icon: History, description: "Saved runs & logs" },
 ];
 

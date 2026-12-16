@@ -3,6 +3,12 @@ import test from "node:test";
 import { buildReportFingerprint, getStorageStatus, saveReport } from "../src/lib/db.ts";
 import { generateTroubleshootDiagnosis } from "../src/lib/gemini.ts";
 import { checkRateLimit } from "../src/lib/rate-limit.ts";
+import {
+  clusterMapMarkers,
+  isValidCoordinatePair,
+  roundApproximateCoordinate,
+  toMapMarker,
+} from "../src/lib/map/map-utils.ts";
 import { runDeterministicAnalysis } from "../src/lib/rule-engine.ts";
 import {
   diagnosisRequestSchema,
@@ -242,4 +248,104 @@ test("rate limiter enforces threshold and database fails cleanly when unconfigur
     if (prevFallback !== undefined) process.env.ALLOW_LOCAL_STORAGE_FALLBACK = prevFallback;
     else delete process.env.ALLOW_LOCAL_STORAGE_FALLBACK;
   }
+});
+
+test("reportSubmissionSchema preserves backward compatibility and rejects partial or out-of-range coordinates", () => {
+  const withoutCoords = reportSubmissionSchema.safeParse({
+    operator: "Grameenphone",
+    district: "Dhaka",
+    area: "Dhanmondi",
+    networkType: "4G",
+    issueCategory: "Slow Mobile Data",
+    environment: "Indoor",
+    description: "Legacy report submission without coordinates must remain valid.",
+  });
+  assert.equal(withoutCoords.success, true);
+
+  const partialCoords = reportSubmissionSchema.safeParse({
+    operator: "Robi",
+    district: "Dhaka",
+    area: "Banani",
+    networkType: "4G",
+    issueCategory: "High Latency / Gaming Lag",
+    environment: "Indoor",
+    description: "Submitting latitude without longitude should fail validation.",
+    latitude: 23.79,
+  });
+  assert.equal(partialCoords.success, false);
+
+  const outOfRange = reportSubmissionSchema.safeParse({
+    operator: "Robi",
+    district: "Dhaka",
+    area: "Banani",
+    networkType: "4G",
+    issueCategory: "High Latency / Gaming Lag",
+    environment: "Indoor",
+    description: "Out of range latitude should fail validation cleanly.",
+    latitude: 120,
+    longitude: 90.4,
+  });
+  assert.equal(outOfRange.success, false);
+});
+
+test("map utilities validate coordinates, round for privacy, exclude missing/invalid pins, and cluster markers", () => {
+  assert.equal(isValidCoordinatePair(23.7465, 90.376), true);
+  assert.equal(isValidCoordinatePair(0, 0), false);
+  assert.equal(isValidCoordinatePair(95, 90), false);
+  assert.equal(isValidCoordinatePair(NaN, 90), false);
+  assert.equal(isValidCoordinatePair(undefined, undefined), false);
+
+  assert.equal(roundApproximateCoordinate(23.746512), 23.75);
+  assert.equal(roundApproximateCoordinate(90.372198), 90.37);
+
+  const missingCoordsMarker = toMapMarker({
+    id: "r-old",
+    operator: "Banglalink",
+    district: "Dhaka",
+    area: "Mirpur",
+    networkType: "4G",
+    issueCategory: "Slow Mobile Data",
+    environment: "Indoor",
+    description: "Old report without coordinates.",
+    createdAt: new Date().toISOString(),
+  });
+  assert.equal(missingCoordsMarker, null);
+
+  const validMarker1 = toMapMarker({
+    id: "r-1",
+    operator: "Robi",
+    district: "Dhaka",
+    area: "Dhanmondi",
+    networkType: "4G",
+    issueCategory: "High Latency / Gaming Lag",
+    environment: "Indoor",
+    description: "High latency spikes in evening.",
+    createdAt: new Date().toISOString(),
+    latitude: 23.7465,
+    longitude: 90.376,
+  });
+  assert.ok(validMarker1);
+  assert.equal(validMarker1.latitude, 23.75);
+  assert.equal(validMarker1.longitude, 90.38);
+  assert.equal(validMarker1.coordinatePrecision, "approximate");
+
+  const validMarker2 = toMapMarker({
+    id: "r-2",
+    operator: "Teletalk",
+    district: "Dhaka",
+    area: "Kalabagan",
+    networkType: "3G",
+    issueCategory: "No Signal / Weak Reception",
+    environment: "Indoor",
+    description: "Weak indoor signal on 3G.",
+    createdAt: new Date().toISOString(),
+    latitude: 23.749,
+    longitude: 90.379,
+  });
+  assert.ok(validMarker2);
+
+  const clusters = clusterMapMarkers([validMarker1, validMarker2], 9);
+  assert.equal(clusters.length, 1);
+  assert.equal(clusters[0]?.isCluster, true);
+  assert.equal(clusters[0]?.count, 2);
 });
