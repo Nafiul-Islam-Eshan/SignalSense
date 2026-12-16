@@ -80,7 +80,19 @@ export const reportSubmissionSchema = z.object({
     })
     .nullable()
     .optional(),
-});
+  latitude: z.number().finite().min(-90).max(90).nullable().optional(),
+  longitude: z.number().finite().min(-180).max(180).nullable().optional(),
+}).refine(
+  (data) => {
+    const hasLat = typeof data.latitude === "number";
+    const hasLng = typeof data.longitude === "number";
+    return hasLat === hasLng;
+  },
+  {
+    message: "Provide both latitude and longitude together, or omit both.",
+    path: ["latitude"],
+  }
+);
 
 export type ReportSubmission = z.infer<typeof reportSubmissionSchema>;
 
