@@ -6,7 +6,7 @@ import {
   type GeminiStructuredDiagnosis,
   type NetworkReportRecord,
   type RuleEngineFindings,
-} from "./schemas";
+} from "./schemas.ts";
 
 const GEMINI_TIMEOUT_MS = 15000;
 const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
@@ -76,11 +76,15 @@ export async function generateTroubleshootDiagnosis(params: {
     2
   )}`;
 
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
     const ai = new GoogleGenAI({ apiKey });
 
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error("Gemini API request timed out")), GEMINI_TIMEOUT_MS);
+      timeoutId = setTimeout(
+        () => reject(new Error("Gemini API request timed out")),
+        GEMINI_TIMEOUT_MS
+      );
     });
 
     const interaction = await Promise.race([
@@ -98,12 +102,17 @@ export async function generateTroubleshootDiagnosis(params: {
       timeoutPromise,
     ]);
 
-    const rawText = interaction.output_text;
+    const rawText = interaction.output_text?.trim();
     if (!rawText) {
       throw new Error("Gemini returned an empty response.");
     }
 
-    const parsedJson = JSON.parse(rawText) as unknown;
+    const cleanedJson = rawText
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/```$/i, "")
+      .trim();
+    const parsedJson = JSON.parse(cleanedJson) as unknown;
     const validated = geminiStructuredDiagnosisSchema.safeParse(parsedJson);
 
     if (!validated.success) {
@@ -128,6 +137,10 @@ export async function generateTroubleshootDiagnosis(params: {
       modelUsed: model,
       fallbackReason: sanitizeErrorReason(message),
     };
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
   }
 }
 

@@ -62,18 +62,54 @@ function DiagnosisContent() {
   const [measurements, setMeasurements] = useState<NetworkMeasurementRecord[]>([]);
   const [selectedMeasurementId, setSelectedMeasurementId] = useState<string>("");
   const [linkedReportId, setLinkedReportId] = useState<string | null>(null);
+  const [manualMetricsOpen, setManualMetricsOpen] = useState(false);
+  const [manualDownload, setManualDownload] = useState("");
+  const [manualUpload, setManualUpload] = useState("");
+  const [manualLatency, setManualLatency] = useState("");
 
   const [analyzing, setAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<DiagnosisRecord | null>(null);
 
   useEffect(() => {
+    let active = true;
     const qMeasurementId = searchParams.get("measurementId") || "";
     const qReportId = searchParams.get("reportId") || "";
 
+    const applyReportPrefill = (matchedReport: NetworkReportRecord) => {
+      if (!active) return;
+      setLinkedReportId(matchedReport.id);
+      if (
+        PRESET_OPERATORS.includes(
+          matchedReport.operator as (typeof PRESET_OPERATORS)[number]
+        )
+      ) {
+        setOperatorSelect(matchedReport.operator);
+      } else {
+        setOperatorSelect("Other");
+        setCustomOperator(matchedReport.operator);
+      }
+      setDistrict(matchedReport.district);
+      setArea(matchedReport.area);
+      setNetworkType(matchedReport.networkType);
+      setEnvironment(matchedReport.environment);
+      setIssueCategory(matchedReport.issueCategory);
+      setSymptomsText(matchedReport.description);
+      if (matchedReport.measurementId) {
+        setSelectedMeasurementId(matchedReport.measurementId);
+      } else if (matchedReport.measurementSnapshot) {
+        setSelectedMeasurementId("");
+        setManualMetricsOpen(true);
+        setManualDownload(String(matchedReport.measurementSnapshot.downloadMbps));
+        setManualUpload(String(matchedReport.measurementSnapshot.uploadMbps));
+        setManualLatency(String(matchedReport.measurementSnapshot.latencyMs));
+      }
+    };
+
     fetch("/api/history?limit=20", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+      .then(async (data) => {
+        if (!active) return;
         const list: NetworkMeasurementRecord[] = Array.isArray(data?.measurements)
           ? data.measurements
           : [];
@@ -97,11 +133,11 @@ function DiagnosisContent() {
 
         if (qMeasurementId) {
           setSelectedMeasurementId(qMeasurementId);
-          if (!symptomsText) {
-            setSymptomsText(
-              "Running diagnostic analysis on my latest Smart Network Test measurement."
-            );
-          }
+          setSymptomsText((prev) =>
+            prev.trim()
+              ? prev
+              : "Running diagnostic analysis on my latest Smart Network Test measurement."
+          );
         } else if (!qReportId && list.length > 0) {
           setSelectedMeasurementId(list[0].id);
         }
@@ -109,31 +145,26 @@ function DiagnosisContent() {
         if (qReportId) {
           const matchedReport = reports.find((r) => r.id === qReportId);
           if (matchedReport) {
-            setLinkedReportId(matchedReport.id);
-            if (
-              PRESET_OPERATORS.includes(
-                matchedReport.operator as (typeof PRESET_OPERATORS)[number]
-              )
-            ) {
-              setOperatorSelect(matchedReport.operator);
-            } else {
-              setOperatorSelect("Other");
-              setCustomOperator(matchedReport.operator);
-            }
-            setDistrict(matchedReport.district);
-            setArea(matchedReport.area);
-            setNetworkType(matchedReport.networkType);
-            setEnvironment(matchedReport.environment);
-            setIssueCategory(matchedReport.issueCategory);
-            setSymptomsText(matchedReport.description);
-            if (matchedReport.measurementId) {
-              setSelectedMeasurementId(matchedReport.measurementId);
+            applyReportPrefill(matchedReport);
+          } else {
+            const singleRes = await fetch(
+              `/api/reports?id=${encodeURIComponent(qReportId)}`,
+              { cache: "no-store" }
+            ).catch(() => null);
+            if (singleRes && singleRes.ok) {
+              const singleData = await singleRes.json().catch(() => null);
+              if (singleData?.report) {
+                applyReportPrefill(singleData.report);
+              }
             }
           }
         }
       })
       .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    return () => {
+      active = false;
+    };
   }, [searchParams]);
 
   const selectedMeasurement =
@@ -153,6 +184,40 @@ function DiagnosisContent() {
 
     setAnalyzing(true);
     try {
+      const parseOptionalMetric = (raw: string, max: number) => {
+        const trimmed = raw.trim();
+        if (!trimmed) return null;
+        const num = Number(trimmed);
+        if (!Number.isFinite(num) || num < 0 || num > max) return NaN;
+        return num;
+      };
+
+      let manualPayload:
+        | {
+            downloadMbps?: number | null;
+            uploadMbps?: number | null;
+            latencyMs?: number | null;
+          }
+        | undefined;
+
+      if (!selectedMeasurement && manualMetricsOpen) {
+        const dl = parseOptionalMetric(manualDownload, 10000);
+        const ul = parseOptionalMetric(manualUpload, 10000);
+        const lat = parseOptionalMetric(manualLatency, 60000);
+        if (Number.isNaN(dl) || Number.isNaN(ul) || Number.isNaN(lat)) {
+          setAnalyzing(false);
+          setErrorMsg("Custom telemetry values must be valid non-negative numbers.");
+          return;
+        }
+        if (dl !== null || ul !== null || lat !== null) {
+          manualPayload = {
+            downloadMbps: dl,
+            uploadMbps: ul,
+            latencyMs: lat,
+          };
+        }
+      }
+
       const res = await fetch("/api/diagnosis", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -177,7 +242,7 @@ function DiagnosisContent() {
                   selectedMeasurement.effectiveType ??
                   null,
               }
-            : undefined,
+            : manualPayload,
         }),
       });
 
@@ -232,6 +297,21 @@ function DiagnosisContent() {
             <form onSubmit={handleAnalyze} className="space-y-4">
               {errorMsg && <ErrorState title="Validation / API Error" message={errorMsg} />}
 
+              {linkedReportId && (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+                  <span>
+                    Pre-filled from report <code className="font-mono">{linkedReportId.slice(0, 8)}</code>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLinkedReportId(null)}
+                    className="font-medium text-sky-700 hover:text-sky-900 cursor-pointer"
+                  >
+                    Unlink
+                  </button>
+                </div>
+              )}
+
               {/* Attached Measurement */}
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
@@ -251,7 +331,7 @@ function DiagnosisContent() {
                   value={selectedMeasurementId}
                   onChange={(e) => setSelectedMeasurementId(e.target.value)}
                 >
-                  <option value="">No measurement attached (symptoms only)</option>
+                  <option value="">No stored measurement attached</option>
                   {measurements.map((m) => (
                     <option key={m.id} value={m.id}>
                       {formatRelativeTime(m.createdAt)} · {formatMbps(m.downloadMbps)} ↓ /{" "}
@@ -259,7 +339,7 @@ function DiagnosisContent() {
                     </option>
                   ))}
                 </Select>
-                {selectedMeasurement && (
+                {selectedMeasurement ? (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     <Badge variant="info">
                       DL {formatMbps(selectedMeasurement.downloadMbps)}
@@ -270,6 +350,67 @@ function DiagnosisContent() {
                     <Badge variant="neutral">
                       RTT {formatMs(selectedMeasurement.latencyMs)}
                     </Badge>
+                  </div>
+                ) : (
+                  <div className="pt-1 space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setManualMetricsOpen((prev) => !prev)}
+                      className="text-xs font-medium text-sky-700 hover:text-sky-800 cursor-pointer"
+                    >
+                      {manualMetricsOpen
+                        ? "− Hide custom metrics"
+                        : "+ Enter custom speed/latency metrics (optional)"}
+                    </button>
+                    {manualMetricsOpen && (
+                      <div className="grid grid-cols-3 gap-2 pt-1">
+                        <div>
+                          <Label htmlFor="manual-dl" className="text-[11px] mb-1">
+                            Down (Mbps)
+                          </Label>
+                          <Input
+                            id="manual-dl"
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="10000"
+                            placeholder="e.g. 2.5"
+                            value={manualDownload}
+                            onChange={(e) => setManualDownload(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="manual-ul" className="text-[11px] mb-1">
+                            Up (Mbps)
+                          </Label>
+                          <Input
+                            id="manual-ul"
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="10000"
+                            placeholder="e.g. 0.8"
+                            value={manualUpload}
+                            onChange={(e) => setManualUpload(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="manual-lat" className="text-[11px] mb-1">
+                            Ping (ms)
+                          </Label>
+                          <Input
+                            id="manual-lat"
+                            type="number"
+                            step="1"
+                            min="0"
+                            max="60000"
+                            placeholder="e.g. 160"
+                            value={manualLatency}
+                            onChange={(e) => setManualLatency(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -515,6 +656,24 @@ function DiagnosisContent() {
                   <p className="text-xs text-slate-500">
                     <strong>Confidence Rationale:</strong> {result.confidenceRationale}
                   </p>
+
+                  {result.ruleFindings.flags.length > 0 && (
+                    <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mr-1">
+                        Rule Flags:
+                      </span>
+                      {result.ruleFindings.flags.map((flag) => (
+                        <Badge key={flag} variant="neutral" className="font-mono text-[11px]">
+                          {flag}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                    <strong>Community Context:</strong>{" "}
+                    {result.ruleFindings.communityContextNote}
+                  </div>
                 </CardContent>
               </Card>
 

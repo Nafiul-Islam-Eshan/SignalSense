@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildReportFingerprint } from "../src/lib/db.ts";
+import { generateTroubleshootDiagnosis } from "../src/lib/gemini.ts";
 import { runDeterministicAnalysis } from "../src/lib/rule-engine.ts";
 import {
   diagnosisRequestSchema,
@@ -87,4 +88,36 @@ test("deterministic rule engine produces valid structured fallback diagnosis", (
 
   const validated = geminiStructuredDiagnosisSchema.safeParse(fallbackDiagnosis);
   assert.equal(validated.success, true);
+});
+
+test("generateTroubleshootDiagnosis falls back cleanly when GEMINI_API_KEY is unset", async () => {
+  const prevKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const req = diagnosisRequestSchema.parse({
+      operator: "Grameenphone",
+      networkType: "4G",
+      environment: "Outdoor",
+      symptomsText: "High gaming ping spikes over 260ms.",
+      measurements: {
+        downloadMbps: 18,
+        uploadMbps: 4,
+        latencyMs: 265,
+        jitterMs: 72,
+      },
+    });
+    const { findings, fallbackDiagnosis } = runDeterministicAnalysis(req, []);
+    const res = await generateTroubleshootDiagnosis({
+      request: req,
+      findings,
+      fallbackDiagnosis,
+      nearbyReports: [],
+    });
+    assert.equal(res.engine, "deterministic-fallback");
+    assert.equal(res.modelUsed, null);
+    assert.ok(res.fallbackReason?.includes("GEMINI_API_KEY"));
+    assert.equal(geminiStructuredDiagnosisSchema.safeParse(res.diagnosis).success, true);
+  } finally {
+    if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+  }
 });

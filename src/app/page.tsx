@@ -21,6 +21,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ErrorState,
   Skeleton,
 } from "@/components/ui";
 import { formatMbps, formatMs } from "@/lib/utils";
@@ -38,15 +39,31 @@ interface OverviewSummary {
 export default function HomePage() {
   const [summary, setSummary] = useState<OverviewSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     fetch("/api/insights", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data) setSummary(data);
+      .then(async (res) => {
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `Telemetry API returned HTTP ${res.status}`);
+        }
+        return (await res.json()) as OverviewSummary;
       })
-      .catch(() => {})
+      .then((data) => {
+        if (active) {
+          setErrorMsg(null);
+          setSummary(data);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setErrorMsg(
+            err instanceof Error ? err.message : "Unable to load live platform summary."
+          );
+        }
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -119,13 +136,22 @@ export default function HomePage() {
       </section>
 
       {/* Live Stored Telemetry Snapshot */}
-      <section aria-label="Platform Telemetry Snapshot">
+      <section aria-label="Platform Telemetry Snapshot" className="space-y-3">
+        {errorMsg && (
+          <ErrorState title="Telemetry Summary Unavailable" message={errorMsg} />
+        )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardHeader className="pb-1">
               <CardDescription>Recorded Speed Tests</CardDescription>
               <CardTitle className="text-2xl tabular-nums">
-                {loading ? <Skeleton className="h-8 w-16" /> : summary?.totalMeasurements ?? 0}
+                {loading ? (
+                  <Skeleton className="h-8 w-16" />
+                ) : summary ? (
+                  summary.totalMeasurements
+                ) : (
+                  "—"
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-slate-500">
@@ -169,11 +195,19 @@ export default function HomePage() {
             <CardHeader className="pb-1">
               <CardDescription>Community Reports</CardDescription>
               <CardTitle className="text-2xl tabular-nums">
-                {loading ? <Skeleton className="h-8 w-16" /> : summary?.totalReports ?? 0}
+                {loading ? (
+                  <Skeleton className="h-8 w-16" />
+                ) : summary ? (
+                  summary.totalReports
+                ) : (
+                  "—"
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-slate-500">
-              Area issues logged across {summary?.totalAnalyses ?? 0} AI diagnoses
+              {summary
+                ? `Area issues logged across ${summary.totalAnalyses} AI diagnoses`
+                : "Database telemetry unavailable"}
             </CardContent>
           </Card>
         </div>

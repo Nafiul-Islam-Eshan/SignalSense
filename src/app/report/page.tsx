@@ -63,11 +63,13 @@ function ReportFormContent() {
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     const queryMeasurementId = searchParams.get("measurementId") || "";
 
     fetch("/api/history?limit=15", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
+        if (!active) return;
         const list: NetworkMeasurementRecord[] = Array.isArray(data?.measurements)
           ? data.measurements
           : [];
@@ -93,6 +95,9 @@ function ReportFormContent() {
         }
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [searchParams]);
 
   const selectedMeasurement =
@@ -227,6 +232,14 @@ function ReportFormContent() {
               >
                 View Insights
               </Link>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setSubmittedReport(null)}
+              >
+                Dismiss
+              </Button>
             </div>
           </CardContent>
         </Card>
@@ -269,8 +282,27 @@ function ReportFormContent() {
                 </Select>
               </div>
 
-              {operatorSelect === "Other" ? (
-                <div>
+              <div>
+                <Label htmlFor="networkType">Network Generation</Label>
+                <Select
+                  id="networkType"
+                  value={networkType}
+                  onChange={(e) =>
+                    setNetworkType(
+                      e.target.value as (typeof NETWORK_GENERATIONS)[number]
+                    )
+                  }
+                >
+                  {NETWORK_GENERATIONS.map((gen) => (
+                    <option key={gen} value={gen}>
+                      {gen}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              {operatorSelect === "Other" && (
+                <div className="sm:col-span-2">
                   <Label htmlFor="customOperator">Specify Operator Name</Label>
                   <Input
                     id="customOperator"
@@ -279,46 +311,6 @@ function ReportFormContent() {
                     onChange={(e) => setCustomOperator(e.target.value)}
                     required
                   />
-                </div>
-              ) : (
-                <div>
-                  <Label htmlFor="networkType">Network Generation</Label>
-                  <Select
-                    id="networkType"
-                    value={networkType}
-                    onChange={(e) =>
-                      setNetworkType(
-                        e.target.value as (typeof NETWORK_GENERATIONS)[number]
-                      )
-                    }
-                  >
-                    {NETWORK_GENERATIONS.map((gen) => (
-                      <option key={gen} value={gen}>
-                        {gen}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              )}
-
-              {operatorSelect === "Other" && (
-                <div>
-                  <Label htmlFor="networkTypeAlt">Network Generation</Label>
-                  <Select
-                    id="networkTypeAlt"
-                    value={networkType}
-                    onChange={(e) =>
-                      setNetworkType(
-                        e.target.value as (typeof NETWORK_GENERATIONS)[number]
-                      )
-                    }
-                  >
-                    {NETWORK_GENERATIONS.map((gen) => (
-                      <option key={gen} value={gen}>
-                        {gen}
-                      </option>
-                    ))}
-                  </Select>
                 </div>
               )}
 

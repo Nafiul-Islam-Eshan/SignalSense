@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -30,8 +30,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col lg:flex-row">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-slate-900 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-68 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white">
         <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 px-5">
@@ -57,11 +73,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
+                  "flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
                   active
-                    ? "bg-sky-50 text-sky-700 font-semibold border border-sky-200/70"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
+                    ? "border-sky-200/80 bg-sky-50 text-sky-700 font-semibold"
+                    : "border-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
                 )}
               >
                 <Icon
@@ -128,12 +145,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   onClick={() => setMobileOpen(false)}
                   className={cn(
-                    "flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium",
+                    "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium",
                     active
-                      ? "bg-sky-50 text-sky-700 border border-sky-200"
-                      : "text-slate-700 hover:bg-slate-100"
+                      ? "border-sky-200 bg-sky-50 text-sky-700"
+                      : "border-transparent text-slate-700 hover:bg-slate-100"
                   )}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -146,7 +164,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0">
+      <main id="main-content" className="flex-1 min-w-0">
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">{children}</div>
       </main>
     </div>

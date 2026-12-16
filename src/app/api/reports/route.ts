@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listReports, saveReport } from "@/lib/db";
+import { getReportById, listReports, saveReport } from "@/lib/db";
 import { checkRateLimit, getClientKey } from "@/lib/rate-limit";
 import { reportSubmissionSchema } from "@/lib/schemas";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
+  const id = searchParams.get("id")?.trim();
   const limitParam = Number(searchParams.get("limit") ?? "50");
   const operator = searchParams.get("operator") || undefined;
   const district = searchParams.get("district") || undefined;
@@ -13,6 +14,14 @@ export async function GET(request: NextRequest) {
   const issueCategory = searchParams.get("issueCategory") || undefined;
 
   try {
+    if (id) {
+      const report = await getReportById(id);
+      if (!report) {
+        return NextResponse.json({ error: "Report not found." }, { status: 404 });
+      }
+      return NextResponse.json({ report }, { status: 200 });
+    }
+
     const { reports, storageMode } = await listReports({
       operator,
       district,

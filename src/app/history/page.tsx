@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   Activity,
   BrainCircuit,
+  ChevronDown,
+  ChevronUp,
   FileWarning,
   RefreshCw,
 } from "lucide-react";
@@ -38,6 +40,7 @@ interface HistoryResponse {
 
 export default function HistoryPage() {
   const [tab, setTab] = useState<HistoryTab>("measurements");
+  const [expandedAnalysisId, setExpandedAnalysisId] = useState<string | null>(null);
   const [data, setData] = useState<HistoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -107,9 +110,15 @@ export default function HistoryPage() {
       {errorMsg && <ErrorState message={errorMsg} onRetry={loadHistory} />}
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+      <div
+        role="tablist"
+        aria-label="History categories"
+        className="flex flex-wrap gap-2 border-b border-slate-200 pb-3"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={tab === "measurements"}
           onClick={() => setTab("measurements")}
           className={cn(
             "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer",
@@ -123,6 +132,8 @@ export default function HistoryPage() {
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={tab === "reports"}
           onClick={() => setTab("reports")}
           className={cn(
             "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer",
@@ -136,6 +147,8 @@ export default function HistoryPage() {
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={tab === "analyses"}
           onClick={() => setTab("analyses")}
           className={cn(
             "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer",
@@ -296,44 +309,107 @@ export default function HistoryPage() {
               />
             ) : (
               <div className="space-y-3">
-                {data.analyses.map((a) => (
-                  <div
-                    key={a.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge
-                          variant={
-                            a.ruleFindings.healthRating === "Good"
-                              ? "success"
-                              : a.ruleFindings.healthRating === "Fair"
-                              ? "info"
-                              : a.ruleFindings.healthRating === "Degraded"
-                              ? "warning"
-                              : "danger"
-                          }
-                        >
-                          {a.ruleFindings.healthRating}
-                        </Badge>
-                        <Badge variant="neutral">Confidence: {a.confidenceLevel}</Badge>
-                        <Badge variant={a.engine === "gemini-ai" ? "success" : "neutral"}>
-                          {a.engine === "gemini-ai" ? "Gemini AI" : "Deterministic Rules"}
-                        </Badge>
+                {data.analyses.map((a) => {
+                  const isExpanded = expandedAnalysisId === a.id;
+                  return (
+                    <div
+                      key={a.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            variant={
+                              a.ruleFindings.healthRating === "Good"
+                                ? "success"
+                                : a.ruleFindings.healthRating === "Fair"
+                                ? "info"
+                                : a.ruleFindings.healthRating === "Degraded"
+                                ? "warning"
+                                : "danger"
+                            }
+                          >
+                            {a.ruleFindings.healthRating}
+                          </Badge>
+                          <Badge variant="neutral">Confidence: {a.confidenceLevel}</Badge>
+                          <Badge variant={a.engine === "gemini-ai" ? "success" : "neutral"}>
+                            {a.engine === "gemini-ai" ? "Gemini AI" : "Deterministic Rules"}
+                          </Badge>
+                        </div>
+                        <span className="text-xs text-slate-500">
+                          {formatRelativeTime(a.createdAt)}
+                        </span>
                       </div>
-                      <span className="text-xs text-slate-500">
-                        {formatRelativeTime(a.createdAt)}
-                      </span>
+                      <p className="text-sm font-medium text-slate-900">
+                        {a.problemSummary}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-slate-600">
+                          Top hypothesis: {a.possibleCauses[0]?.title || "N/A"} · Top step:{" "}
+                          {a.recommendedSteps[0]?.step || "N/A"}
+                        </p>
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedAnalysisId(isExpanded ? null : a.id)
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:text-sky-900 cursor-pointer"
+                        >
+                          {isExpanded ? (
+                            <>
+                              Hide Details <ChevronUp className="h-3.5 w-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              View Details <ChevronDown className="h-3.5 w-3.5" />
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {isExpanded && (
+                        <div className="mt-2 space-y-3 border-t border-slate-200 pt-3 text-xs text-slate-700">
+                          <div>
+                            <h3 className="font-semibold text-slate-900 mb-1">
+                              Possible Causes
+                            </h3>
+                            <ul className="space-y-1">
+                              {a.possibleCauses.map((c, idx) => (
+                                <li key={idx}>
+                                  • <strong>{c.title}</strong> ({c.likelihood}):{" "}
+                                  {c.explanation}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                          <div>
+                            <h3 className="font-semibold text-slate-900 mb-1">
+                              Recommended Steps
+                            </h3>
+                            <ol className="list-decimal list-inside space-y-1">
+                              {a.recommendedSteps.map((s, idx) => (
+                                <li key={idx}>
+                                  <strong>{s.step}</strong> ({s.priority}) — {s.reason}
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                          <div>
+                            <h3 className="font-semibold text-slate-900 mb-1">
+                              Limitations & Uncertainty
+                            </h3>
+                            <ul className="space-y-1 text-slate-600">
+                              {a.limitationsAndUncertainty.map((l, idx) => (
+                                <li key={idx}>• {l}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <p className="text-sm font-medium text-slate-900">
-                      {a.problemSummary}
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      Top hypothesis: {a.possibleCauses[0]?.title || "N/A"} · Top step:{" "}
-                      {a.recommendedSteps[0]?.step || "N/A"}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </CardContent>

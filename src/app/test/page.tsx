@@ -87,6 +87,7 @@ export default function SmartNetworkTestPage() {
       });
     return () => {
       active = false;
+      abortRef.current?.abort(new Error("Test cancelled"));
     };
   }, []);
 
@@ -256,10 +257,10 @@ export default function SmartNetworkTestPage() {
         />
       )}
 
-      {/* Live Progress Bar */}
+      {/* Live Progress Bar & Phase Stepper */}
       <Card>
-        <CardContent className="pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <CardContent className="pt-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Badge
                 variant={
@@ -274,7 +275,7 @@ export default function SmartNetworkTestPage() {
               >
                 {progress.phase.toUpperCase()}
               </Badge>
-              <span className="text-sm font-medium text-slate-800">
+              <span className="text-sm font-medium text-slate-800" aria-live="polite">
                 {progress.message}
               </span>
             </div>
@@ -282,11 +283,47 @@ export default function SmartNetworkTestPage() {
               {progress.percent}%
             </span>
           </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+          <div
+            role="progressbar"
+            aria-label="Network test progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress.percent}
+            className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+          >
             <div
               className="h-full rounded-full bg-sky-600 transition-all duration-300"
               style={{ width: `${progress.percent}%` }}
             />
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
+            {[
+              { id: "latency", label: "1. Latency & Jitter", minPct: 10, donePct: 31 },
+              { id: "download", label: "2. Download", minPct: 35, donePct: 66 },
+              { id: "upload", label: "3. Upload", minPct: 70, donePct: 95 },
+              { id: "saving", label: "4. Save Record", minPct: 96, donePct: 100 },
+            ].map((stage) => {
+              const isDone =
+                progress.phase === "complete" || progress.percent >= stage.donePct;
+              const isCurrent =
+                running &&
+                (progress.phase === stage.id ||
+                  (progress.percent >= stage.minPct && progress.percent < stage.donePct));
+              return (
+                <div
+                  key={stage.id}
+                  className={`rounded-lg border px-2.5 py-1.5 font-medium ${
+                    isDone
+                      ? "border-emerald-200 bg-emerald-50/70 text-emerald-800"
+                      : isCurrent
+                      ? "border-sky-300 bg-sky-50 text-sky-800"
+                      : "border-slate-200 bg-slate-50 text-slate-500"
+                  }`}
+                >
+                  {stage.label}
+                </div>
+              );
+            })}
           </div>
         </CardContent>
       </Card>
@@ -494,12 +531,20 @@ export default function SmartNetworkTestPage() {
                         {m.connectionType || "Unavailable"}
                       </td>
                       <td className="py-2.5 text-right whitespace-nowrap">
-                        <Link
-                          href={`/diagnosis?measurementId=${encodeURIComponent(m.id)}`}
-                          className="text-xs font-medium text-sky-700 hover:text-sky-800"
-                        >
-                          Diagnose →
-                        </Link>
+                        <div className="inline-flex items-center gap-3">
+                          <Link
+                            href={`/diagnosis?measurementId=${encodeURIComponent(m.id)}`}
+                            className="text-xs font-medium text-sky-700 hover:text-sky-800"
+                          >
+                            Diagnose →
+                          </Link>
+                          <Link
+                            href={`/report?measurementId=${encodeURIComponent(m.id)}`}
+                            className="text-xs font-medium text-slate-600 hover:text-slate-900"
+                          >
+                            Report
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   ))}

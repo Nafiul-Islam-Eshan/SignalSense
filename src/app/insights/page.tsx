@@ -182,7 +182,7 @@ export default function InsightsPage() {
               Report Filters:
             </div>
 
-            <div className="w-44">
+            <div className="w-full sm:w-44">
               <Select
                 aria-label="Filter by operator"
                 value={operatorFilter}
@@ -197,7 +197,7 @@ export default function InsightsPage() {
               </Select>
             </div>
 
-            <div className="w-40">
+            <div className="w-full sm:w-40">
               <Select
                 aria-label="Filter by network generation"
                 value={networkFilter}
@@ -212,7 +212,7 @@ export default function InsightsPage() {
               </Select>
             </div>
 
-            <div className="w-56">
+            <div className="w-full sm:w-56">
               <Select
                 aria-label="Filter by problem category"
                 value={categoryFilter}
@@ -278,7 +278,7 @@ export default function InsightsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-slate-500">
-            Across {data?.totalMeasurements ?? 0} browser speed test(s)
+            Across {data?.totalMeasurements ?? 0} global speed test(s)
           </CardContent>
         </Card>
 
@@ -297,7 +297,7 @@ export default function InsightsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-slate-500">
-            Genuine HTTP POST throughput mean
+            Global HTTP POST throughput mean
           </CardContent>
         </Card>
 
@@ -316,7 +316,7 @@ export default function InsightsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-slate-500">
-            Application-level HTTP round-trip mean
+            Global HTTP round-trip mean
           </CardContent>
         </Card>
       </div>
@@ -360,6 +360,51 @@ export default function InsightsPage() {
                 barColor="bg-sky-600"
                 emptyTitle="No operator data yet"
                 emptyDescription="Operator counts appear once community reports are recorded."
+              />
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts Row 2: Network Generation & Environment Breakdown */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Reports by Network Generation</CardTitle>
+            <CardDescription>
+              Reported cellular generation (2G, 3G, 4G, 5G, Unknown).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <Skeleton className="h-36 w-full" />
+            ) : (
+              <HorizontalBarChart
+                items={data?.networkTypeDistribution ?? []}
+                barColor="bg-indigo-600"
+                emptyTitle="No generation data yet"
+                emptyDescription="Generation distribution appears once reports are submitted."
+              />
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Indoor vs Outdoor Reports</CardTitle>
+            <CardDescription>
+              Environment context reported by community users.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <Skeleton className="h-36 w-full" />
+            ) : (
+              <HorizontalBarChart
+                items={data?.environmentDistribution ?? []}
+                barColor="bg-emerald-600"
+                emptyTitle="No environment data yet"
+                emptyDescription="Indoor and outdoor counts appear once reports are recorded."
               />
             )}
           </CardContent>
