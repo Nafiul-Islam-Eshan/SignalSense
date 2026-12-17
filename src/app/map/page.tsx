@@ -326,13 +326,11 @@ export default function NetworkMapPage() {
                   </div>
                 }
               />
-              {userLocation && (
-                <NetworkMap
-                  markers={[]}
-                  userLocation={userLocation}
-                  recenterNonce={recenterNonce}
-                />
-              )}
+              <NetworkMap
+                markers={[]}
+                userLocation={userLocation}
+                recenterNonce={recenterNonce}
+              />
             </div>
           ) : (
             <NetworkMap

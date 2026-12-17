@@ -73,8 +73,7 @@ export function getIssueCategoryStyle(category: string): IssueCategoryStyle {
 }
 
 /**
- * Validates that latitude and longitude are finite numbers within valid WGS84 bounds,
- * and rejects uninitialized (0, 0) coordinates.
+ * Validates that latitude and longitude are finite numbers within valid WGS84 bounds.
  */
 export function isValidCoordinatePair(
   latitude: unknown,
@@ -89,16 +88,13 @@ export function isValidCoordinatePair(
   if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
     return false;
   }
-  // Reject uninitialized (0, 0) sentinel coordinates
-  if (latitude === 0 && longitude === 0) {
-    return false;
-  }
   return true;
 }
 
 /**
- * Rounds coordinates to 2 decimal places (~1.1 km neighborhood grid) to protect
- * user privacy and prevent street-level geolocation exposure.
+ * Rounds coordinates to 2 decimal places (~1.1 km latitude grid) to reduce
+ * street-level precision. Note: longitude resolution narrows at higher latitudes,
+ * and grid rounding alone does not provide formal k-anonymity in sparse areas.
  */
 export function roundApproximateCoordinate(value: number): number {
   return Math.round(value * 100) / 100;

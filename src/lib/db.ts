@@ -315,6 +315,78 @@ export async function listReports(
   return { reports: filtered, storageMode: "local-fallback" };
 }
 
+export async function getReportCounts(
+  filter: Omit<ReportFilter, "limit"> = {}
+): Promise<{
+  totalMatchedReports: number;
+  mappedCount: number;
+  unmappedCount: number;
+}> {
+  if (isMongoConfigured()) {
+    const db = await getMongoDb();
+    const baseQuery: Record<string, unknown> = {};
+    if (filter.operator) baseQuery.operator = new RegExp(`^${escapeRegex(filter.operator)}$`, "i");
+    if (filter.district) baseQuery.district = new RegExp(escapeRegex(filter.district), "i");
+    if (filter.area) baseQuery.area = new RegExp(escapeRegex(filter.area), "i");
+    if (filter.networkType) baseQuery.networkType = filter.networkType;
+    if (filter.issueCategory) baseQuery.issueCategory = filter.issueCategory;
+
+    const mappedQuery: Record<string, unknown> = {
+      ...baseQuery,
+      latitude: { $type: "number", $gte: -90, $lte: 90 },
+      longitude: { $type: "number", $gte: -180, $lte: 180 },
+    };
+
+    const [totalMatchedReports, mappedCount] = await Promise.all([
+      db.collection("network_reports").countDocuments(baseQuery),
+      db.collection("network_reports").countDocuments(mappedQuery),
+    ]);
+
+    return {
+      totalMatchedReports,
+      mappedCount,
+      unmappedCount: Math.max(0, totalMatchedReports - mappedCount),
+    };
+  }
+
+  if (!isLocalFallbackAllowed()) {
+    throw new Error("Database is not configured. Set MONGODB_URI in environment variables.");
+  }
+
+  const store = await readLocalStore();
+  let totalMatchedReports = 0;
+  let mappedCount = 0;
+
+  for (const r of store.reports) {
+    if (filter.operator && r.operator.toLowerCase() !== filter.operator.toLowerCase()) continue;
+    if (filter.district && !r.district.toLowerCase().includes(filter.district.toLowerCase()))
+      continue;
+    if (filter.area && !r.area.toLowerCase().includes(filter.area.toLowerCase())) continue;
+    if (filter.networkType && r.networkType !== filter.networkType) continue;
+    if (filter.issueCategory && r.issueCategory !== filter.issueCategory) continue;
+
+    totalMatchedReports += 1;
+    if (
+      typeof r.latitude === "number" &&
+      typeof r.longitude === "number" &&
+      Number.isFinite(r.latitude) &&
+      Number.isFinite(r.longitude) &&
+      r.latitude >= -90 &&
+      r.latitude <= 90 &&
+      r.longitude >= -180 &&
+      r.longitude <= 180
+    ) {
+      mappedCount += 1;
+    }
+  }
+
+  return {
+    totalMatchedReports,
+    mappedCount,
+    unmappedCount: Math.max(0, totalMatchedReports - mappedCount),
+  };
+}
+
 export async function getReportById(id: string): Promise<NetworkReportRecord | null> {
   if (isMongoConfigured()) {
     const db = await getMongoDb();

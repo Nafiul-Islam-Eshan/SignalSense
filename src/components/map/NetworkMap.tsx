@@ -86,7 +86,10 @@ export default function NetworkMap({
   }, [markers, userLocation]);
 
   return (
-    <div className="relative h-[420px] sm:h-[520px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+    <div
+      className="relative h-[420px] sm:h-[520px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
+      style={{ minHeight: "420px" }}
+    >
       <MapContainer
         center={initialCenter}
         zoom={DEFAULT_ZOOM}
@@ -95,6 +98,7 @@ export default function NetworkMap({
         zoomAnimation={false}
         scrollWheelZoom={true}
         className="h-full w-full z-0"
+        style={{ height: "460px", width: "100%" }}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

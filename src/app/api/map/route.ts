@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listReports } from "@/lib/db";
+import { getReportCounts, listReports } from "@/lib/db";
 import { toMapMarker } from "@/lib/map/map-utils";
 import type { MapApiResponse, MapReportMarker } from "@/lib/map/map-types";
 import { ISSUE_CATEGORIES, NETWORK_GENERATIONS } from "@/lib/schemas";
@@ -32,12 +32,19 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { reports, storageMode } = await listReports({
-      operator,
-      issueCategory: issueCategoryParam,
-      networkType: networkTypeParam,
-      limit: Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 200) : 200,
-    });
+    const [{ reports, storageMode }, counts] = await Promise.all([
+      listReports({
+        operator,
+        issueCategory: issueCategoryParam,
+        networkType: networkTypeParam,
+        limit: Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 200) : 200,
+      }),
+      getReportCounts({
+        operator,
+        issueCategory: issueCategoryParam,
+        networkType: networkTypeParam,
+      }),
+    ]);
 
     const markers: MapReportMarker[] = [];
     for (const report of reports) {
@@ -49,9 +56,9 @@ export async function GET(request: NextRequest) {
 
     const responseBody: MapApiResponse = {
       markers,
-      totalMatchedReports: reports.length,
-      mappedCount: markers.length,
-      unmappedCount: Math.max(0, reports.length - markers.length),
+      totalMatchedReports: counts.totalMatchedReports,
+      mappedCount: counts.mappedCount,
+      unmappedCount: counts.unmappedCount,
       storageMode,
     };
 

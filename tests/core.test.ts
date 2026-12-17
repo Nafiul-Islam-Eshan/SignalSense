@@ -290,7 +290,7 @@ test("reportSubmissionSchema preserves backward compatibility and rejects partia
 
 test("map utilities validate coordinates, round for privacy, exclude missing/invalid pins, and cluster markers", () => {
   assert.equal(isValidCoordinatePair(23.7465, 90.376), true);
-  assert.equal(isValidCoordinatePair(0, 0), false);
+  assert.equal(isValidCoordinatePair(0, 0), true);
   assert.equal(isValidCoordinatePair(95, 90), false);
   assert.equal(isValidCoordinatePair(NaN, 90), false);
   assert.equal(isValidCoordinatePair(undefined, undefined), false);
